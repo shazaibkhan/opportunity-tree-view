@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Dynamic Template Selector - Opportunity</title>
+<style>
+* { box-sizing: border-box; }
+body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #f8fafc;
+    padding: 20px;
+    color: #334155;
+    margin: 0;
+    min-height: 100vh;
+}
+.main-container {
+    max-width: 1200px;
+    margin: 0 auto;
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1);
+    border: 1px solid #e2e8f0;
+    overflow: hidden;
+}
+.content { padding: 24px; min-height: 400px; }
+.selection-container, .error-container {
+    text-align: center;
+    padding: 60px 20px;
+}
+.selection-title, .error-title {
+    font-size: 20px;
+    font-weight: 600;
+    margin-bottom: 12px;
+}
+.selection-title { color: #1e293b; }
+.error-title { color: #dc2626; }
+.loading {
+    display: inline-block;
+    width: 32px;
+    height: 32px;
+    border: 4px solid #f1f5f9;
+    border-top: 4px solid #3b82f6;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+    margin-bottom: 20px;
+}
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+.error-message {
+    font-size: 14px;
+    color: #64748b;
+    margin-bottom: 20px;
+    line-height: 1.6;
+}
+.retry-btn {
+    background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+    color: white;
+    border: none;
+    padding: 10px 20px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+.retry-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+}
+.tree-container { display: none; }
+ul.tree {
+    list-style: none;
+    padding-left: 0;
+    margin: 0;
+}
+ul.tree ul {
+    padding-left: 24px;
+    margin-left: 12px;
+    border-left: 2px solid #e2e8f0;
+    margin-top: 10px;
+    overflow: hidden;
+    max-height: 0;
+    opacity: 0;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.tree li {
+    margin: 10px 0;
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    background: #ffffff;
+    border-radius: 10px;
+    padding: 12px;
+    border: 2px solid #f1f5f9;
+    transition: all 0.2s ease;
+    box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.05);
+}
+.tree li:hover {
+    background: #f8fafc;
+    border-color: #3b82f6;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px 0 rgb(59 130 246 / 0.15);
+}
+.tree li.expanded > ul {
+    max-height: 3000px;
+    opacity: 1;
+    margin-top: 12px;
+}
+.tree li .toggle-icon {
+    width: 24px;
+    height: 24px;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    margin-right: 12px;
+    cursor: pointer;
+    user-select: none;
+    font-weight: 700;
+    color: #3b82f6;
+    background: #eff6ff;
+    border-radius: 8px;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+    font-size: 14px;
+    border: 2px solid transparent;
+}
+.tree li .toggle-icon:hover {
+    background: #dbeafe;
+    color: #1d4ed8;
+    transform: scale(1.1);
+    border-color: #3b82f6;
+}
+.tree li.expanded > .toggle-icon {
+    background: #3b82f6;
+    color: white;
+    transform: rotate(90deg);
+}
+.tree li .checkbox-label {
+    cursor: pointer;
+    user-select: none;
+    flex-grow: 1;
+    font-size: 14px;
+    color: #1e293b;
+    font-weight: 600;
+    line-height: 1.5;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+input[type="checkbox"] {
+    cursor: pointer;
+    accent-color: #3b82f6;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    margin-right: 12px;
+    border-radius: 4px;
+}
+input[type="checkbox"]:disabled {
+    cursor: default;
+    filter: grayscale(100%) opacity(0.4);
+}
+.table-wrapper {
+    margin-top: 16px;
+    margin-left: 36px;
+    width: calc(100% - 36px);
+    overflow-x: auto;
+    border-radius: 12px;
+    box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+    border: 2px solid #e2e8f0;
+    background: white;
+}
+table {
+    border-collapse: collapse;
+    width: 100%;
+    min-width: 600px;
+    background: white;
+    font-size: 13px;
+}
+th, td {
+    padding: 14px 18px;
+    user-select: none;
+    border-bottom: 1px solid #f1f5f9;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 120px;
+}
+th {
+    cursor: pointer;
+    background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+    color: #1e293b;
+    font-weight: 700;
+    text-align: left;
+    position: relative;
+    transition: all 0.2s ease;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+th:hover {
+    background: linear-gradient(135deg, #e2e8f0 0%, #cbd5e1 100%);
+    color: #0f172a;
+}
+th .header-checkbox-label {
+    cursor: pointer;
+    user-select: none;
+    margin-right: 10px;
+    font-weight: 700;
+    color: #1e293b;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 160px;
+    display: inline-block;
+}
+input[type="checkbox"].header-checkbox {
+    width: 18px;
+    height: 18px;
+    accent-color: #3b82f6;
+    margin-right: 8px;
+}
+.sort-icon {
+    font-size: 11px;
+    margin-left: 6px;
+    user-select: none;
+    color: #64748b;
+    transition: all 0.2s ease;
+}
+.sort-asc .sort-icon::after { content: "▲"; color: #3b82f6; }
+.sort-desc .sort-icon::after { content: "▼"; color: #3b82f6; }
+.submit-btn {
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    color: white;
+    border: none;
+    padding: 12px 24px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: 0 2px 4px 0 rgb(16 185 129 / 0.2);
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 1000;
+}
+.submit-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 16px 0 rgb(16 185 129 / 0.3);
+}
+.submit-btn:disabled {
+    opacity: 0.7;
+    cursor: not-allowed;
+    transform: none;
+}
+@media (max-width: 768px) {
+    body { padding: 10px; }
+    .content { padding: 16px; }
+    .submit-btn {
+        bottom: 15px;
+        right: 15px;
+        padding: 10px 20px;
+        font-size: 13px;
+    }
+}
+@media only screen and (max-width: 577px) {
+    .submit-btn {
+        position: inherit!important;
+    }
+    .generate-btn {
+        padding: 10px 20px!important;
+        font-size: 14px!important;
+        font-weight: 500!important;
+        min-width: fit-content!important;
+    }
+    .json-controls {
+        padding: 24px 10px!important;
+        display: flex!important;
+        gap: 15px!important;
+        align-items: center!important;
+        text-align: left!important;
+    }
+}
+.selection-container {
+    text-align: center;
+    padding: 40px 20px;
+}
+.selection-title {
+    font-size: 28px;
+    font-weight: 700;
+    color: #1e293b;
+    margin-bottom: 16px;
+}
+.selection-subtitle {
+    font-size: 16px;
+    color: #64748b;
+    margin-bottom: 32px;
+}
+.dropdown {
+    width: 100%;
+    max-width: 400px;
+    padding: 16px 20px;
+    border: 2px solid #e2e8f0;
+    border-radius: 12px;
+    font-size: 16px;
+    background: white;
+    cursor: pointer;
+}
+.dropdown:focus {
+    outline: none;
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 3px rgb(59 130 246 / 0.1);
+}
+.continue-btn {
+    background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+    color: white;
+    border: none;
+    padding: 16px 32px;
+    border-radius: 12px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-top: 16px;
+    min-width: 160px;
+}
+.continue-btn:disabled {
+    background: #94a3b8;
+    cursor: not-allowed;
+}
+.continue-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+}
+.json-controls {
+    margin-top: 40px;
+    padding: 24px;
+    background: #f8fafc;
+    border-radius: 12px;
+    text-align: center;
+    position: sticky;
+    bottom: 0;
+}
+.generate-btn {
+    padding: 14px 28px;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    margin: 8px;
+    min-width: 180px;
+    color: white;
+    transition: all 0.2s ease;
+}
+.back-btn {
+    background: linear-gradient(135deg, #6b7280 0%, #4b5563 100%);
+}
+.back-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 16px 0 rgb(107 114 128 / 0.3);
+}
+.quote-container { display: block; padding: 24px; }
+.quote-list {
+    max-height: 500px;
+    overflow-y: auto;
+    margin: 20px 0;
+    border: 2px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 16px;
+    background: #f8fafc;
+}
+.quote-item {
+    display: flex;
+    align-items: center;
+    padding: 16px;
+    margin: 8px 0;
+    background: white;
+    border-radius: 8px;
+    border: 2px solid #e2e8f0;
+    transition: all 0.2s ease;
+    cursor: pointer;
+}
+.quote-item:hover {
+    border-color: #3b82f6;
+    box-shadow: 0 2px 8px 0 rgb(59 130 246 / 0.15);
+    transform: translateY(-1px);
+}
+.quote-item input[type="checkbox"] {
+    margin-right: 16px;
+    width: 20px;
+    height: 20px;
+}
+.quote-info { flex-grow: 1; }
+.quote-name {
+    font-weight: 600;
+    font-size: 16px;
+    color: #1e293b;
+    margin-bottom: 4px;
+}
+.quote-name{
+    margin-bottom: 0px;
+}
+.quote-details {
+    font-size: 14px;
+    color: #64748b;
+}
+.next-btn {
+    background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+    color: white;
+    border: none;
+    padding: 16px 32px;
+    border-radius: 12px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-top: 20px;
+    min-width: 160px;
+}
+.next-btn:disabled {
+    background: #94a3b8;
+    cursor: not-allowed;
+}
+.next-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+}
+#quoteList .quote-item .quote-info .quote-details{
+    display: none;
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div id="quoteScreen" class="quote-container">
+    <h1 class="selection-title">Select Quotes</h1>
+    <p class="selection-subtitle">Select one or more quotes to include in the document</p>
+    <div id="quoteList" class="quote-list">
+      <div class="loading"></div>
+      <p style="text-align: center; color: #64748b;">Loading quotes...</p>
+    </div>
+    <div style="text-align: center;">
+      <button id="nextToTemplateBtn" class="next-btn" onclick="proceedToTemplateSelection()" disabled>Next</button>
+    </div>
+  </div>
+
+  <div id="selectionScreen" class="selection-container" style="display: none;">
+    <h1 class="selection-title">Select Document Template</h1>
+    <p class="selection-subtitle">Choose a template to configure its structure</p>
+    <div class="dropdown-wrapper">
+      <select id="templateDropdown" class="dropdown">
+        <option value="">Loading templates...</option>
+      </select>
+    </div>
+    <button id="continueBtn" class="continue-btn" onclick="showTreeView()" disabled>Continue</button>
+  </div>
+
+  <div id="treeScreen" class="tree-container">
+    <div id="treeContainer"></div>
+    <div class="json-controls">
+      <button class="generate-btn back-btn" onclick="showSelection()">Back to Selection</button>
+      <button class="generate-btn submit-btn" onclick="submitJSON()">Submit</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ──────────────────────────────────────────────────────────────────────────────
+// Global variables
+// ──────────────────────────────────────────────────────────────────────────────
+let templates = [];
+let selectedTemplate = null;
+let currentTreeData = null;
+let quotes = [];
+let selectedQuotes = [];
+let currentRecordId = null;
+let selectedUserTemplate = null; // will hold cm_dynamictemplate GUID (lookup value)
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Environment Variable Helper
+// ──────────────────────────────────────────────────────────────────────────────
+async function getEnvironmentVariableValue(schemaName) {
+    if (typeof window.parent.Xrm === 'undefined') {
+        console.warn("Xrm not available - cannot read environment variable");
+        return null;
+    }
+
+    try {
+        const result = await window.parent.Xrm.WebApi.retrieveMultipleRecords(
+            "environmentvariabledefinition",
+            `?$filter=schemaname eq '${schemaName}'` +
+            `&$select=environmentvariabledefinitionid,defaultvalue` +
+            `&$expand=environmentvariabledefinition_environmentvariablevalue($select=value)`
+        );
+
+        if (result.entities.length === 0) {
+            console.warn(`Environment variable not found: ${schemaName}`);
+            return null;
+        }
+
+        const def = result.entities[0];
+        const values = def.environmentvariabledefinition_environmentvariablevalue || [];
+
+        // Current environment value has priority
+        if (values.length > 0 && values[0].value) {
+            return values[0].value.trim();
+        }
+
+        // Fallback to default value if no environment-specific value exists
+        if (def.defaultvalue) {
+            return def.defaultvalue.trim();
+        }
+
+        return null;
+    } catch (err) {
+        console.error("Failed to read environment variable:", err);
+        return null;
+    }
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Utility & Helper Functions
+// ──────────────────────────────────────────────────────────────────────────────
+function showError(message) {
+    alert(message);
+}
+
+function getOpportunityRecordId() {
+    const params = new URLSearchParams(window.location.search.substring(1));
+    const dataParam = params.get("data");
+    if (!dataParam || !dataParam.startsWith("recordId=")) return null;
+    return dataParam.split('=')[1];
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Quote Loading & Rendering
+// ──────────────────────────────────────────────────────────────────────────────
+window.addEventListener('load', () => loadQuotes());
+
+async function loadQuotes() {
+    currentRecordId = getOpportunityRecordId();
+    const quoteListContainer = document.getElementById('quoteList');
+
+    if (!currentRecordId) {
+        quoteListContainer.innerHTML = '<p style="text-align: center; color: #dc2626;">Opportunity Record ID not found.</p>';
+        return;
+    }
+
+    if (typeof window.parent.Xrm !== 'undefined') {
+        try {
+            const fetchXml = `<fetch version="1.0" mapping="logical" distinct="false" no-lock="false">
+                <entity name="quote">
+                    <attribute name="quoteid"/>
+                    <attribute name="name"/>
+                    <attribute name="imd_selectedonmultisite"/>
+                    <attribute name="statecode"/>
+                    <attribute name="statuscode"/>
+                    <filter type="and">
+                        <condition attribute="opportunityid" operator="eq" value="${currentRecordId}"/>
+                        <condition attribute="statecode" operator="eq" value="0"/>
+                    </filter>
+                    <order attribute="name" descending="false"/>
+                </entity>
+            </fetch>`;
+
+            const result = await window.parent.Xrm.WebApi.retrieveMultipleRecords("quote", `?fetchXml=${encodeURIComponent(fetchXml)}`);
+            quotes = result.entities;
+            renderQuotes();
+        } catch (err) {
+            console.error("Error loading quotes:", err);
+            quoteListContainer.innerHTML = '<p style="text-align: center; color: #dc2626;">Error loading quotes.</p>';
+            loadSampleQuotes();
+        }
+    } else {
+        loadSampleQuotes();
+    }
+}
+
+function loadSampleQuotes() {
+    quotes = [
+        { quoteid: "sample-1", name: "Quote 1 - Main Proposal", imd_selectedonmultisite: false },
+        { quoteid: "sample-2", name: "Quote 2 - Add-on Services", imd_selectedonmultisite: false },
+        { quoteid: "sample-3", name: "Quote 3 - Support Extension", imd_selectedonmultisite: false }
+    ];
+    renderQuotes();
+}
+
+function renderQuotes() {
+    const container = document.getElementById('quoteList');
+    const nextBtn = document.getElementById('nextToTemplateBtn');
+
+    if (quotes.length === 0) {
+        container.innerHTML = '<p style="text-align: center; color: #64748b;">No quotes found.</p>';
+        nextBtn.disabled = true;
+        return;
+    }
+
+    container.innerHTML = '';
+
+    quotes.forEach((quote, i) => {
+        const item = document.createElement('div');
+        item.className = 'quote-item';
+
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.id = `quote_${i}`;
+        cb.value = quote.quoteid;
+        cb.checked = !!quote.imd_selectedonmultisite;
+
+        if (cb.checked) selectedQuotes.push(quote.quoteid);
+
+        cb.addEventListener('change', () => {
+            if (cb.checked) {
+                if (!selectedQuotes.includes(quote.quoteid)) selectedQuotes.push(quote.quoteid);
+            } else {
+                selectedQuotes = selectedQuotes.filter(id => id !== quote.quoteid);
+            }
+            nextBtn.disabled = selectedQuotes.length === 0;
+        });
+
+        const info = document.createElement('div');
+        info.className = 'quote-info';
+
+        const name = document.createElement('div');
+        name.className = 'quote-name';
+        name.textContent = quote.name || `Quote ${i + 1}`;
+
+        const details = document.createElement('div');
+        details.className = 'quote-details';
+        details.textContent = `ID: ${quote.quoteid}`;
+
+        info.appendChild(name);
+        info.appendChild(details);
+
+        item.appendChild(cb);
+        item.appendChild(info);
+
+        item.addEventListener('click', e => {
+            if (e.target !== cb) cb.click();
+        });
+
+        container.appendChild(item);
+    });
+
+    nextBtn.disabled = selectedQuotes.length === 0;
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Proceed to Template Selection
+// ──────────────────────────────────────────────────────────────────────────────
+async function proceedToTemplateSelection() {
+    if (selectedQuotes.length === 0) return showError("Select at least one quote.");
+
+    const btn = document.getElementById('nextToTemplateBtn');
+    const origText = btn.textContent;
+    btn.textContent = 'Updating...';
+    btn.disabled = true;
+
+    if (typeof window.parent.Xrm !== 'undefined') {
+        try {
+            await Promise.all(
+                quotes.map(q => {
+                    const shouldSelect = selectedQuotes.includes(q.quoteid);
+                    return window.parent.Xrm.WebApi.updateRecord("quote", q.quoteid, {
+                        imd_selectedonmultisite: shouldSelect
+                    });
+                })
+            );
+
+            document.getElementById('quoteScreen').style.display = 'none';
+            document.getElementById('selectionScreen').style.display = 'block';
+            await loadTemplates();
+        } catch (err) {
+            console.error(err);
+            showError("Failed to update quotes.");
+            btn.textContent = origText;
+            btn.disabled = false;
+        }
+    } else {
+        document.getElementById('quoteScreen').style.display = 'none';
+        document.getElementById('selectionScreen').style.display = 'block';
+        await loadTemplates();
+    }
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Load Templates
+// ──────────────────────────────────────────────────────────────────────────────
+async function loadTemplates() {
+    const dropdown = document.getElementById('templateDropdown');
+    dropdown.innerHTML = '<option value="">Loading templates...</option>';
+
+    if (typeof window.parent.Xrm === 'undefined') {
+        loadSampleData();
+        return;
+    }
+
+    if (!currentRecordId) currentRecordId = getOpportunityRecordId();
+    if (!currentRecordId) {
+        dropdown.innerHTML = '<option value="">No Opportunity ID found.</option>';
+        return;
+    }
+
+    const fetchXml = `<fetch version="1.0" mapping="logical" distinct="false" no-lock="false">
+        <entity name="cm_usertemplates">
+            <attribute name="cm_usertemplatesid"/>
+            <attribute name="cm_name"/>
+            <attribute name="createdon"/>
+            <attribute name="cm_documentstructurejson"/>
+            <attribute name="cm_template"/>
+            <order attribute="cm_name" descending="false"/>
+            <filter type="and">
+                <filter type="or">
+                    <filter type="and">
+                        <condition attribute="ownerid" operator="eq-userid"/>
+                        <condition attribute="cm_status" operator="eq" value="121540001"/>
+                    </filter>
+                    <filter type="and">
+                        <condition attribute="imd_defaulttemplate" operator="eq" value="1"/>
+                        <condition attribute="cm_status" operator="eq" value="121540001"/>
+                    </filter>
+                </filter>
+            </filter>
+        </entity>
+    </fetch>`;
+
+    try {
+        const result = await window.parent.Xrm.WebApi.retrieveMultipleRecords("cm_usertemplates", `?fetchXml=${encodeURIComponent(fetchXml)}`);
+        templates = result.entities;
+        populateDropdown();
+    } catch (err) {
+        console.error(err);
+        loadSampleData();
+    }
+}
+
+function loadSampleData() {
+    templates = [
+        {
+            cm_name: "Security Proposal Template",
+            cm_template: "11111111-2222-3333-4444-555555555555",
+            "_cm_template_value": "11111111-2222-3333-4444-555555555555",
+            cm_documentstructurejson: JSON.stringify({
+                cover_page: true,
+                document: [{ h1: "Proposal Overview", keep: true, children: [] }]
+            })
+        }
+    ];
+    populateDropdown();
+}
+
+function populateDropdown() {
+    const dropdown = document.getElementById('templateDropdown');
+    const continueBtn = document.getElementById('continueBtn');
+
+    dropdown.innerHTML = '<option value="">Select a template...</option>';
+
+    templates.forEach((t, i) => {
+        const opt = document.createElement('option');
+        opt.value = i;
+        opt.textContent = t.cm_name;
+        dropdown.appendChild(opt);
+    });
+
+    dropdown.addEventListener('change', function() {
+        const idx = this.value;
+        if (idx === '') {
+            selectedTemplate = null;
+            selectedUserTemplate = null;
+            currentTreeData = null;
+            continueBtn.disabled = true;
+            return;
+        }
+
+        selectedTemplate = templates[idx];
+        selectedUserTemplate = selectedTemplate["_cm_template_value"] || selectedTemplate.cm_template || null;
+
+        continueBtn.disabled = false;
+
+        try {
+            currentTreeData = JSON.parse(selectedTemplate.cm_documentstructurejson);
+        } catch (e) {
+            console.error("Invalid JSON in cm_documentstructurejson", e);
+            alert("Template structure is corrupted.");
+            continueBtn.disabled = true;
+        }
+    });
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Tree View Rendering
+// ──────────────────────────────────────────────────────────────────────────────
+function showTreeView() {
+    if (!currentTreeData) return;
+    document.getElementById('selectionScreen').style.display = 'none';
+    document.getElementById('treeScreen').style.display = 'block';
+    document.getElementById('treeContainer').innerHTML = '';
+    renderTree(document.getElementById('treeContainer'), currentTreeData);
+}
+
+function showSelection() {
+    document.getElementById('treeScreen').style.display = 'none';
+    document.getElementById('selectionScreen').style.display = 'block';
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Check if tree data contains required sections (hide if either exists)
+// ──────────────────────────────────────────────────────────────────────────────
+function checkSectionsInTree(treeData) {
+    let hasExhibitA = false;
+    let hasGrandTotal = false;
+
+    function searchNode(node) {
+        if (!node) return;
+
+        // Check for heading keys (h1, h2, h3, etc.)
+        for (const key in node) {
+            if (key.startsWith('h')) {
+                const heading = node[key];
+                if (heading === 'Exhibit A Table') {
+                    hasExhibitA = true;
+                }
+                if (heading === 'Grand Total Amount' || heading === 'Grand Total Amount (All Sites)') {
+                    hasGrandTotal = true;
+                }
+            }
+        }
+
+        // Recursively check children
+        if (node.children && Array.isArray(node.children)) {
+            node.children.forEach(child => searchNode(child));
+        }
+    }
+
+    // Search through document array
+    if (treeData && treeData.document && Array.isArray(treeData.document)) {
+        treeData.document.forEach(item => searchNode(item));
+    }
+
+    // Hide if either section exists (changed from && to ||)
+    return { hasExhibitA, hasGrandTotal, shouldHide: hasExhibitA || hasGrandTotal };
+}
+
+function shouldHideSection(name, treeData) {
+    if (!treeData) return false;
+    
+    // Check if this specific section exists in the tree
+    const sectionCheck = checkSectionsInTree(treeData);
+    
+    // Hide if this is one of the sections to hide AND it exists in the tree
+    if (name === 'Exhibit A Table' && sectionCheck.hasExhibitA) {
+        return true;
+    }
+    if ((name === 'Grand Total Amount' || name === 'Grand Total Amount (All Sites)') && sectionCheck.hasGrandTotal) {
+        return true;
+    }
+    
+    return false;
+}
+
+function createTreeItem(node, parentCb = null) {
+    const li = document.createElement('li');
+    let heading = null;
+    let table = null;
+
+    for (const k in node) {
+        if (k.startsWith('h')) { heading = node[k]; break; }
+        if (k === 'table') { table = node[k]; break; }
+    }
+
+    if (heading) {
+        const isHidden = shouldHideSection(heading, currentTreeData);
+        if (isHidden) {
+            li.style.display = 'none';
+            li.dataset.hiddenSection = 'true';
+        }
+
+        const hasChildren = node.children && node.children.length > 0;
+        const toggle = hasChildren ? document.createElement('span') : null;
+        if (toggle) {
+            toggle.className = 'toggle-icon';
+            toggle.textContent = '+';
+            li.appendChild(toggle);
+        } else {
+            const spacer = document.createElement('span');
+            spacer.style.display = 'inline-block';
+            spacer.style.width = '24px';
+            spacer.style.marginRight = '12px';
+            li.appendChild(spacer);
+        }
+
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.id = 'cb_' + Math.random().toString(36).slice(2);
+
+        const label = document.createElement('label');
+        label.className = 'checkbox-label';
+        label.htmlFor = cb.id;
+        label.textContent = heading;
+
+        li.appendChild(cb);
+        li.appendChild(label);
+
+        let childUl = null;
+        if (hasChildren) {
+            childUl = document.createElement('ul');
+            childUl.className = 'tree';
+            node.children.forEach(child => childUl.appendChild(createTreeItem(child, cb)));
+            li.appendChild(childUl);
+
+            toggle.onclick = e => {
+                e.stopPropagation();
+                const expanded = li.classList.toggle('expanded');
+                toggle.textContent = expanded ? '−' : '+';
+            };
+        }
+
+        cb.addEventListener('change', () => {
+            if (childUl) {
+                const childCbs = childUl.querySelectorAll('input[type="checkbox"]');
+                childCbs.forEach(c => {
+                    c.disabled = !cb.checked;
+                    c.checked = cb.checked;
+                });
+            }
+            const tableCbs = li.querySelectorAll('.header-checkbox');
+            tableCbs.forEach(c => {
+                c.disabled = !cb.checked;
+                c.checked = cb.checked;
+            });
+        });
+
+        // For hidden sections (Exhibit A Table or Grand Total Amount when either exists), always set keep=true
+        if (li.dataset.hiddenSection === 'true') {
+            cb.checked = true;
+            node.keep = true; // Ensure keep is true in the node data
+        } else {
+            cb.checked = typeof node.keep === 'boolean' ? node.keep : true;
+        }
+
+        if (parentCb) cb.disabled = !parentCb.checked;
+        if (hasChildren) cb.dispatchEvent(new Event('change'));
+
+        return li;
+    }
+
+    if (table) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'table-wrapper';
+
+        const tbl = document.createElement('table');
+        const thead = document.createElement('thead');
+        const tr = document.createElement('tr');
+
+        table.header.forEach((hdr, idx) => {
+            const th = document.createElement('th');
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.className = 'header-checkbox';
+            cb.id = 'header_cb_' + Math.random().toString(36).slice(2);
+
+            const lbl = document.createElement('label');
+            lbl.className = 'header-checkbox-label';
+            lbl.htmlFor = cb.id;
+            lbl.textContent = hdr;
+            lbl.title = hdr;
+
+            const sortIcon = document.createElement('span');
+            sortIcon.className = 'sort-icon';
+
+            th.append(cb, lbl, sortIcon);
+
+            th.addEventListener('click', e => {
+                if (e.target === cb || e.target === lbl) return;
+                // Add sorting logic here if needed in future
+            });
+
+            tr.appendChild(th);
+        });
+
+        thead.appendChild(tr);
+        tbl.appendChild(thead);
+        wrapper.appendChild(tbl);
+        li.appendChild(wrapper);
+
+        if (table.columns_keep?.length) {
+            const cbs = li.querySelectorAll('.header-checkbox');
+            table.columns_keep.forEach((keep, i) => { if (cbs[i]) cbs[i].checked = keep; });
+        }
+
+        if (parentCb) {
+            const cbs = li.querySelectorAll('.header-checkbox');
+            cbs.forEach(c => c.disabled = !parentCb.checked);
+            parentCb.addEventListener('change', () => {
+                const en = parentCb.checked;
+                cbs.forEach(c => { c.disabled = !en; if (!en) c.checked = false; });
+            });
+        }
+
+        return li;
+    }
+
+    li.textContent = JSON.stringify(node);
+    return li;
+}
+
+function renderTree(container, data) {
+    const ul = document.createElement('ul');
+    ul.className = 'tree';
+
+    if (data.cover_page === true) {
+        const coverLi = document.createElement('li');
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.id = 'coverPageCheckbox';
+        cb.checked = data.keep ?? false;
+
+        const lbl = document.createElement('label');
+        lbl.htmlFor = cb.id;
+        lbl.style.fontWeight = 'bold';
+        lbl.style.fontSize = '16px';
+        lbl.appendChild(cb);
+        lbl.appendChild(document.createTextNode(' Cover Page'));
+
+        coverLi.appendChild(lbl);
+        ul.appendChild(coverLi);
+    }
+
+    data.document.forEach(item => ul.appendChild(createTreeItem(item)));
+    container.appendChild(ul);
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Submit to Power Automate (using Environment Variable)
+// ──────────────────────────────────────────────────────────────────────────────
+async function submitJSON() {
+    if (!currentTreeData) return;
+
+    const result = {
+        template_name: selectedTemplate.cm_name,
+        cover_page: !!currentTreeData.cover_page,
+        keep: false,
+        document: []
+    };
+
+    const resultNoSort = { ...result, document: [] };
+
+    if (currentTreeData.cover_page) {
+        const cb = document.getElementById('coverPageCheckbox');
+        const keep = cb ? cb.checked : false;
+        result.keep = keep;
+        resultNoSort.keep = keep;
+    }
+
+    const treeUl = document.querySelector('#treeContainer ul.tree');
+    if (!treeUl) return showError("Tree not found");
+
+    const docStart = currentTreeData.cover_page ? 1 : 0;
+    const docLis = Array.from(treeUl.children).slice(docStart);
+
+    currentTreeData.document.forEach((node, i) => {
+        const processed = processTreeNode(node, docLis[i], true);
+        if (processed) result.document.push(processed);
+
+        const processedNoSort = processTreeNode(node, docLis[i], false);
+        if (processedNoSort) resultNoSort.document.push(processedNoSort);
+    });
+
+    const userId = window.parent?.Xrm?.Utility?.getGlobalContext?.().getUserId?.().replace(/[{}]/g, '') || '';
+    if (!currentRecordId) currentRecordId = getOpportunityRecordId();
+
+    if (!currentRecordId) return showError("No Opportunity ID found.");
+
+    const payload = {
+        treeViewSelection: result,
+        treeViewSelection_without_sort: resultNoSort,
+        documentId: currentRecordId,
+        selectedUserTemplate: selectedUserTemplate,
+        currentUserId: userId
+    };
+
+    const btn = document.querySelector('.submit-btn');
+    const orig = btn.textContent;
+    btn.innerHTML = '<span class="loading"></span>Submitting...';
+    btn.disabled = true;
+
+    // ─── Get Flow URL from Environment Variable ────────────────────────────────
+    const flowUrl = await getEnvironmentVariableValue("imd_OpportunityTreeviewCreateDocumentfromJson");
+
+    if (!flowUrl || !flowUrl.startsWith("https://")) {
+        alert("Cannot submit: Power Automate flow URL is missing or invalid in environment variable 'imd_OpportunityTreeviewCreateDocumentfromJson'");
+        btn.textContent = orig;
+        btn.disabled = false;
+        return;
+    }
+
+    try {
+        const response = await fetch(flowUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        btn.textContent = orig;
+        btn.disabled = false;
+
+        if (data.msg) {url = data.msg;
+          var docxIndex = url.toLowerCase().indexOf(".docx");
+          url = url.substring(0, docxIndex + 5);
+          window.open(url, '_blank');};
+
+        if (window.parent?.Xrm) {
+            try {
+                window.parent.Xrm.Page?.data?.refresh?.(false);
+                window.parent.Xrm.Panel?.closePanel?.();
+                window.parent.Xrm.Navigation?.close?.();
+            } catch (e) {}
+        }
+        window.close();
+
+    } catch (err) {
+        console.error("Flow call failed:", err);
+        alert('Submit failed: ' + (err.message || "Unknown error"));
+        btn.textContent = orig;
+        btn.disabled = false;
+    }
+}
+
+function processTreeNode(node, li, includeSort = true) {
+    if (!li) return null;
+    const out = {};
+
+    let hKey = null;
+    for (const k in node) {
+        if (k.startsWith('h')) { hKey = k; out[k] = node[k]; break; }
+    }
+
+    if (hKey) {
+        const headingName = out[hKey];
+        // Check if this is a hidden section that should always have keep=true
+        const isHidden = li.dataset.hiddenSection === 'true' || 
+                        headingName === 'Exhibit A Table' || 
+                        headingName === 'Grand Total Amount' || 
+                        headingName === 'Grand Total Amount (All Sites)';
+        if (isHidden) {
+            // For hidden sections, always set keep=true
+            out.keep = true;
+        } else {
+            const cb = li.querySelector('input[type="checkbox"]');
+            out.keep = cb ? cb.checked : false;
+        }
+    }
+
+    if (node.table) {
+        out.table = { header: [...node.table.header], columns_keep: [] };
+        if (includeSort) out.table.sort = [];
+
+        const tbl = li.querySelector('table');
+        if (tbl) {
+            const cbs = tbl.querySelectorAll('.header-checkbox');
+            cbs.forEach(cb => out.table.columns_keep.push(cb.checked));
+
+            if (includeSort) {
+                const ths = tbl.querySelectorAll('th');
+                ths.forEach(th => out.table.sort.push(th.dataset.sortState || 'none'));
+            }
+        }
+        out.keep = out.table.columns_keep.some(Boolean);
+    }
+
+    if (node.children?.length) {
+        out.children = [];
+        const ul = li.querySelector('ul.tree');
+        if (ul) {
+            const childLis = Array.from(ul.children);
+            node.children.forEach((child, i) => {
+                const p = processTreeNode(child, childLis[i], includeSort);
+                if (p) out.children.push(p);
+            });
+        }
+    }
+
+    return out;
+}
+</script>
+</body>
+</html>
