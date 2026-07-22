@@ -673,6 +673,8 @@ async function proceedToTemplateSelection() {
             document.getElementById('quoteScreen').style.display = 'none';
             document.getElementById('selectionScreen').style.display = 'block';
             await loadTemplates();
+            btn.textContent = origText;
+            btn.disabled = selectedQuotes.length === 0;
         } catch (err) {
             console.error(err);
             showError("Failed to update quotes.");
@@ -684,6 +686,217 @@ async function proceedToTemplateSelection() {
         document.getElementById('selectionScreen').style.display = 'block';
         await loadTemplates();
     }
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Quote field validation (same rules as quote document customizer.html), per record
+// ──────────────────────────────────────────────────────────────────────────────
+const QUOTE_VALIDATION_SELECT_FIELDS = [
+    "name",
+    "imd_changeorder",
+    "_imd_department_value",
+    "imd_alarmresponseservicestotal",
+    "_imd_customersite_value",
+    "imd_systemdescription",
+    "_imd_primarysitecontact_value",
+    "imd_contractmonths",
+    "_imd_primarybillingcontact_value",
+    "_imd_customerbill_value",
+    "imd_alarmresponseservicesdescription"
+].join(",");
+
+function getMissingFieldLabelsFromQuoteRecord(quoteRecord, requiredType) {
+    if (requiredType === 0 || requiredType === null || requiredType === undefined) return [];
+    if (requiredType !== 1 && requiredType !== 2) return [];
+
+    var isChangeOrder = quoteRecord.imd_changeorder === true;
+
+    var departmentName = quoteRecord["_imd_department_value@OData.Community.Display.V1.FormattedValue"];
+    departmentName = departmentName ? departmentName.toLowerCase() : null;
+
+    var skipFireAlarmFields = (
+        departmentName === "fire alarm installation" ||
+        departmentName === "fire alarm inspection"
+    );
+
+    var alarmTotal = quoteRecord.imd_alarmresponseservicestotal;
+    var alarmDescValue = quoteRecord.imd_alarmresponseservicesdescription;
+
+    var fieldMap = [
+        { api: "_imd_customersite_value",          label: "Customer Site" },
+        { api: "_imd_primarysitecontact_value",    label: "Primary Site Contact" },
+        { api: "imd_contractmonths",               label: "Contract Months" },
+        { api: "_imd_primarybillingcontact_value", label: "Primary Billing Contact" },
+        { api: "_imd_customerbill_value",          label: "Customer Bill To" }
+    ];
+
+    var missingFieldLabels = [];
+
+    function isFieldEmpty(value) {
+        if (value === null || value === undefined) return true;
+        if (typeof value === "string" && value.trim() === "") return true;
+        if (Array.isArray(value) && value.length === 0) return true;
+        return false;
+    }
+
+    function pushMissing(label) {
+        if (missingFieldLabels.indexOf(label) === -1) {
+            missingFieldLabels.push(label);
+        }
+    }
+
+    fieldMap.forEach(function (field) {
+        var value = quoteRecord[field.api];
+        if (isFieldEmpty(value)) {
+            pushMissing(field.label);
+        }
+    });
+
+    if (requiredType === 2 && !skipFireAlarmFields) {
+        if (!isChangeOrder && isFieldEmpty(quoteRecord.imd_systemdescription)) {
+            pushMissing("System Description");
+        }
+        if (
+            alarmTotal !== null &&
+            alarmTotal !== undefined &&
+            Number(alarmTotal) > 0 &&
+            isFieldEmpty(alarmDescValue)
+        ) {
+            pushMissing("Alarm Response Services Description");
+        }
+    }
+
+    return missingFieldLabels;
+}
+
+async function validateRequiredFieldsForAllSelectedQuotes(requiredType) {
+    if (requiredType === 0 || requiredType === null || requiredType === undefined) return true;
+    if (requiredType !== 1 && requiredType !== 2) return true;
+
+    if (typeof window.parent === "undefined" || typeof window.parent.Xrm === "undefined") {
+        console.warn("Parent Xrm context not available, skipping validation");
+        return true;
+    }
+
+    if (!selectedQuotes.length) return true;
+
+    var failures = [];
+
+    for (var i = 0; i < selectedQuotes.length; i++) {
+        var quoteId = selectedQuotes[i];
+        var quoteRecord;
+        try {
+            quoteRecord = await window.parent.Xrm.WebApi.retrieveRecord(
+                "quote",
+                quoteId,
+                "?$select=" + QUOTE_VALIDATION_SELECT_FIELDS
+            );
+        } catch (error) {
+            console.error("Error retrieving quote for validation:", error);
+            failures.push({
+                quoteLabel: quoteId,
+                missing: ["(Error loading this quote for validation.)"]
+            });
+            continue;
+        }
+
+        var quoteLabel = quoteRecord.name || quoteId;
+        var missing = getMissingFieldLabelsFromQuoteRecord(quoteRecord, requiredType);
+        if (missing.length > 0) {
+            failures.push({ quoteLabel: quoteLabel, missing: missing });
+        }
+    }
+
+    if (failures.length === 0) return true;
+
+    var lines = ["Please fill in the required fields:", ""];
+    failures.forEach(function (f) {
+        lines.push("Quote: " + f.quoteLabel);
+        f.missing.forEach(function (m) {
+            lines.push("  - " + m);
+        });
+        lines.push("");
+    });
+    var alertText = lines.join("\n").trim();
+
+    try {
+        await window.parent.Xrm.Navigation.openAlertDialog({
+            title: "Missing Information",
+            text: alertText
+        });
+    } catch (e) {
+        alert(alertText);
+    }
+    return false;
+}
+
+async function getDepartmentLinkXmlForSelectedQuotes() {
+    if (!selectedQuotes.length) {
+        return { ok: false, message: "No quotes selected." };
+    }
+
+    var missingDeptQuotes = [];
+    var deptIds = new Set();
+
+    for (var i = 0; i < selectedQuotes.length; i++) {
+        var qid = selectedQuotes[i];
+        try {
+            var r = await window.parent.Xrm.WebApi.retrieveRecord(
+                "quote",
+                qid,
+                "?$select=_imd_department_value,name"
+            );
+            var d = r._imd_department_value;
+            var qname = r.name || qid;
+            if (!d) {
+                missingDeptQuotes.push(qname);
+            } else {
+                deptIds.add(String(d).replace(/[{}]/g, ""));
+            }
+        } catch (e) {
+            console.error(e);
+            return { ok: false, message: "Could not load a selected quote to verify Department." };
+        }
+    }
+
+    if (missingDeptQuotes.length > 0) {
+        return {
+            ok: false,
+            message:
+                "Department must be set on each selected quote before choosing a template:\n\n" +
+                missingDeptQuotes.map(function (n) { return "- " + n; }).join("\n")
+        };
+    }
+
+    var deptArr = Array.from(deptIds);
+    if (deptArr.length === 0) {
+        return { ok: false, message: "No department found on selected quotes." };
+    }
+
+    var deptFilterInner;
+    if (deptArr.length === 1) {
+        deptFilterInner =
+            '<filter type="and">' +
+            '<condition attribute="imd_departmentid" operator="eq" value="' + deptArr[0] + '" />' +
+            "</filter>";
+    } else {
+        deptFilterInner =
+            '<filter type="or">' +
+            deptArr
+                .map(function (id) {
+                    return '<condition attribute="imd_departmentid" operator="eq" value="' + id + '" />';
+                })
+                .join("") +
+            "</filter>";
+    }
+
+    var departmentLinkXml =
+        '<link-entity name="imd_cm_dynamictemplate_imd_department" intersect="true" visible="false" from="cm_dynamictemplateid" to="cm_dynamictemplateid">' +
+        '<link-entity name="imd_department" alias="ag" from="imd_departmentid" to="imd_departmentid">' +
+        deptFilterInner +
+        "</link-entity></link-entity>";
+
+    return { ok: true, departmentLinkXml: departmentLinkXml };
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -704,28 +917,57 @@ async function loadTemplates() {
         return;
     }
 
-    const fetchXml = `<fetch version="1.0" mapping="logical" distinct="false" no-lock="false">
-        <entity name="cm_usertemplates">
-            <attribute name="cm_usertemplatesid"/>
-            <attribute name="cm_name"/>
-            <attribute name="createdon"/>
-            <attribute name="cm_documentstructurejson"/>
-            <attribute name="cm_template"/>
-            <order attribute="cm_name" descending="false"/>
-            <filter type="and">
-                <filter type="or">
-                    <filter type="and">
-                        <condition attribute="ownerid" operator="eq-userid"/>
-                        <condition attribute="cm_status" operator="eq" value="121540001"/>
-                    </filter>
-                    <filter type="and">
-                        <condition attribute="imd_defaulttemplate" operator="eq" value="1"/>
-                        <condition attribute="cm_status" operator="eq" value="121540001"/>
-                    </filter>
-                </filter>
-            </filter>
-        </entity>
-    </fetch>`;
+    var deptRes = await getDepartmentLinkXmlForSelectedQuotes();
+    if (!deptRes.ok) {
+        dropdown.innerHTML = '<option value="">Cannot load templates</option>';
+        try {
+            await window.parent.Xrm.Navigation.openAlertDialog({
+                title: "Missing Information",
+                text: deptRes.message
+            });
+        } catch (e) {
+            alert(deptRes.message);
+        }
+        var quoteScreenEl = document.getElementById('quoteScreen');
+        var selectionScreenEl = document.getElementById('selectionScreen');
+        var nextBtnEl = document.getElementById('nextToTemplateBtn');
+        if (selectionScreenEl) selectionScreenEl.style.display = 'none';
+        if (quoteScreenEl) quoteScreenEl.style.display = 'block';
+        if (nextBtnEl) {
+            nextBtnEl.disabled = selectedQuotes.length === 0;
+            nextBtnEl.textContent = 'Next';
+        }
+        return;
+    }
+
+    var fetchXml =
+        '<fetch version="1.0" mapping="logical" distinct="true" no-lock="false">' +
+        '<entity name="cm_usertemplates">' +
+        '<attribute name="statecode"/>' +
+        '<attribute name="cm_usertemplatesid"/>' +
+        '<attribute name="cm_name"/>' +
+        '<attribute name="createdon"/>' +
+        '<attribute name="cm_documentstructurejson"/>' +
+        '<attribute name="cm_template"/>' +
+        '<order attribute="cm_name" descending="false"/>' +
+        '<filter type="and">' +
+        '<filter type="or">' +
+        '<filter type="and">' +
+        '<condition attribute="ownerid" operator="eq-userid"/>' +
+        '<condition attribute="cm_status" operator="eq" value="121540001"/>' +
+        "</filter>" +
+        '<filter type="and">' +
+        '<condition attribute="imd_defaulttemplate" operator="eq" value="1"/>' +
+        '<condition attribute="cm_status" operator="eq" value="121540001"/>' +
+        "</filter>" +
+        "</filter>" +
+        "</filter>" +
+        '<link-entity name="cm_dynamictemplate" alias="af" link-type="inner" from="cm_dynamictemplateid" to="cm_template">' +
+        '<attribute name="imd_requiredtype"/>' +
+        deptRes.departmentLinkXml +
+        "</link-entity>" +
+        "</entity>" +
+        "</fetch>";
 
     try {
         const result = await window.parent.Xrm.WebApi.retrieveMultipleRecords("cm_usertemplates", `?fetchXml=${encodeURIComponent(fetchXml)}`);
@@ -743,6 +985,7 @@ function loadSampleData() {
             cm_name: "Security Proposal Template",
             cm_template: "11111111-2222-3333-4444-555555555555",
             "_cm_template_value": "11111111-2222-3333-4444-555555555555",
+            "af.imd_requiredtype": 0,
             cm_documentstructurejson: JSON.stringify({
                 cover_page: true,
                 document: [{ h1: "Proposal Overview", keep: true, children: [] }]
@@ -765,7 +1008,7 @@ function populateDropdown() {
         dropdown.appendChild(opt);
     });
 
-    dropdown.addEventListener('change', function() {
+    dropdown.onchange = function () {
         const idx = this.value;
         if (idx === '') {
             selectedTemplate = null;
@@ -787,14 +1030,19 @@ function populateDropdown() {
             alert("Template structure is corrupted.");
             continueBtn.disabled = true;
         }
-    });
+    };
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Tree View Rendering
 // ──────────────────────────────────────────────────────────────────────────────
-function showTreeView() {
+async function showTreeView() {
     if (!currentTreeData) return;
+
+    var requiredType = selectedTemplate ? (selectedTemplate["af.imd_requiredtype"] ?? 0) : 0;
+    var isValid = await validateRequiredFieldsForAllSelectedQuotes(requiredType);
+    if (!isValid) return;
+
     document.getElementById('selectionScreen').style.display = 'none';
     document.getElementById('treeScreen').style.display = 'block';
     document.getElementById('treeContainer').innerHTML = '';
